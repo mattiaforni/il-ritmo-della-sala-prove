@@ -5,7 +5,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache, getFirestore,
-  collection, doc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot,
+  collection, doc, addDoc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot,
   query, orderBy, serverTimestamp, writeBatch, arrayUnion, arrayRemove, deleteField, FieldPath
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {
@@ -34,7 +34,7 @@ const SP_FALLBACK = "data:image/svg+xml," + encodeURIComponent(
 const IS_ANDROID = /Android/i.test(navigator.userAgent);
 const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 // A ogni pubblicazione aumentare insieme: APP_VERSION qui, "version" in version.json, CACHE in sw.js.
-const APP_VERSION = "76";
+const APP_VERSION = "77";
 // Versione dei dati salvati sul telefono: si aumenta solo quando serve una pulizia (vedi MIGRAZIONI).
 const DATA_VERSION = 2;
 // parti del setup di una canzone: legate alla parte, non alla persona (chi suona cosa cambia da pezzo a pezzo).
@@ -2452,6 +2452,20 @@ window.__spartitoPonte = {
   canzone: (id) => trovaPezzo(id),
   token: () => auth.currentUser.getIdToken(),
   ruolo: () => (state.fan ? "fan" : "band"),
+  // v77: storico delle prove di canto, un documento per persona e pezzo (collezione "canto"); solo band
+  storicoLeggi: async (chiave) => {
+    if (state.fan || !state.userId) return null;
+    const s = await getDoc(doc(db, "canto", `${state.userId}_${chiave}`));
+    return s.exists() ? s.data() : {};
+  },
+  storicoScrivi: async (chiave, dati) => {
+    if (state.fan || !state.userId) return false;
+    const d = { membroId: state.userId, membro: state.user || "", pezzo: chiave, titolo: dati.titolo || "", aggiornato: Date.now() };
+    if (dati.prove && dati.prove.length) d.prove = arrayUnion(...dati.prove);
+    if (dati.prima) d.prima = dati.prima;
+    await setDoc(doc(db, "canto", `${state.userId}_${chiave}`), d, { merge: true });
+    return true;
+  },
   // v71: con il telefono in orizzontale lo Spartito chiede lo schermo intero al primo tocco (e lo lascia girandolo)
   schermoIntero: (si) => schermoIntero(si)
 };

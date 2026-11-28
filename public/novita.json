@@ -2,6 +2,16 @@
   "nota": "Novità dell'app scritte per la band, dalla più recente. Le legge il bot Telegram (/aggiornamenti). A ogni versione nuova si aggiunge una voce in cima.",
   "voci": [
     {
+      "versione": "77",
+      "data": "2026-11-28",
+      "titolo": "Lo storico di Canta",
+      "punti": [
+        "Ogni volta che canti un pezzo l'app tiene la prova: data, punteggio, tempo e tonalità, cioè di quanti semitoni l'hai alzato o abbassato rispetto all'originale.",
+        "A fine brano vedi le ultime prove dello stesso pezzo; «Storico» mostra tutte le prove e il riepilogo per tonalità, per capire dove ti viene meglio. Si apre anche dalle impostazioni di Canta.",
+        "Contano anche le prove interrotte, se hai cantato almeno un terzo del pezzo. Lo storico è personale e per la band resta anche cambiando telefono."
+      ]
+    },
+    {
       "versione": "76",
       "data": "2026-11-21",
       "titolo": "L'ordine del giorno delle prove",
