@@ -112,6 +112,17 @@ textarea:focus { outline: none; border-color: var(--accento); }
 .foglio .azioni .prim { background: var(--accento); color: var(--su-accento); }
 .foglio .azioni .sec { color: var(--inchiostro-2); }
 
+/* ---- storico delle prove (v77) ---- */
+.ton { font: 400 22px/1 var(--display); min-width: 44px; color: var(--inchiostro-3); flex: none; }
+.ton.giu { color: var(--accento); }
+.ton.su { color: var(--verde); }
+.riga.adesso .t::after { content: "adesso"; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--accento); margin-left: 8px; }
+.riga .pct small { display: block; font: 400 11px/1.3 var(--ui); color: var(--inchiostro-3); }
+.riga.vecchia .t, .riga.vecchia .pct { color: var(--inchiostro-3); }
+.riga .s.piu { white-space: normal; }
+.fascia .fascia-link { order: 3; font-weight: 500; letter-spacing: 0; text-transform: none; font-size: 13px; color: var(--accento); padding: 6px 0 6px 6px; }
+.campo .vai { transform: rotate(180deg); color: var(--inchiostro-3); }
+.campo label[data-az] { cursor: pointer; }
 /* ---- risultato ---- */
 .punteggio { display: flex; align-items: baseline; gap: 14px; padding: 20px 0 6px; }
 .punteggio .big { font: 400 72px/1 var(--display); }
@@ -374,7 +385,7 @@ html.orizz #spartito .toast, html.orizz .toast { left: auto; right: calc(76px + 
     <textarea id="st-testo" placeholder="Incolla qui il testo, una riga per verso. Mentre canti, un tocco sul testo passa alla riga dopo e l'app ricorda il punto: dalla volta dopo le righe avanzano da sole."></textarea>
     <div class="campo hidden" id="st-tempi-riga"><label>Righe sincronizzate<small id="st-tempi-info"></small></label><button class="seg" style="padding:6px 12px;font-size:13px" data-az="azzera-tempi">Azzera</button></div>
     <div class="fascia">Brano</div>
-    <div class="campo"><label>Ultimo risultato<small id="st-ultimo">Mai cantato</small></label><button class="ico" data-az="elimina" id="st-elimina" title="Togli il brano"><svg class="i"><use href="#i-cestino"/></svg></button></div>
+    <div class="campo"><label data-az="storico" data-da="setup">Storico<small id="st-ultimo">Mai cantato</small></label><button class="ico vai" data-az="storico" data-da="setup" title="Storico delle prove"><svg class="i"><use href="#i-indietro"/></svg></button><button class="ico" data-az="elimina" id="st-elimina" title="Togli il brano"><svg class="i"><use href="#i-cestino"/></svg></button></div>
   </div>
 </section>
 
@@ -462,10 +473,20 @@ html.orizz #spartito .toast, html.orizz .toast { left: auto; right: calc(76px + 
   </div>
   <div class="corpo">
     <div class="punteggio"><div class="big"><span id="fi-pct">0</span><small>%</small></div><div class="desc" id="fi-desc"></div></div>
+    <div id="fi-storico"></div>
     <div class="fascia" id="fi-fascia">Per sezione</div>
     <div id="fi-lista"></div>
   </div>
   <button class="fab largo" data-az="riprova"><svg class="i"><use href="#i-ripeti"/></svg>Di nuovo</button>
+</section>
+
+<!-- Storico delle prove di canto (v77) -->
+<section class="schermo hidden" id="storico">
+  <div class="topbar">
+    <button class="ico" data-az="storico-indietro"><svg class="i"><use href="#i-indietro"/></svg></button>
+    <div class="tit"><h1>Storico</h1><div class="sub" id="sto-sub"></div></div>
+  </div>
+  <div class="corpo" id="sto-corpo"></div>
 </section>
 
 <div id="toast" class="toast hidden"></div>
@@ -490,7 +511,7 @@ html.orizz #spartito .toast, html.orizz .toast { left: auto; right: calc(76px + 
 // aperta da sola, la pagina usa lo stesso accesso Firebase dell'app (stesso sito).
 let ponte = null; try { ponte = window.parent !== window ? window.parent.__spartitoPonte || null : null; } catch (e) {}
 if (!ponte && window.FIREBASE_CONFIG) {
-  const [{ initializeApp }, { getFirestore, doc, getDoc }, { getAuth, onAuthStateChanged }] = await Promise.all([
+  const [{ initializeApp }, { getFirestore, doc, getDoc, setDoc, arrayUnion }, { getAuth, onAuthStateChanged }] = await Promise.all([
     import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js"),
     import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js"),
     import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js")]);
@@ -499,7 +520,10 @@ if (!ponte && window.FIREBASE_CONFIG) {
   window.__fb = {
     utente: () => new Promise(ok => { const off = onAuthStateChanged(auth, u => { off(); ok(u); }); }),
     canzone: async (id, raccolta) => { const s = await getDoc(doc(db, raccolta === 'studio' ? 'studio' : 'canzoni', id)); return s.exists() ? { id: s.id, ...s.data() } : null; },
-    token: () => auth.currentUser.getIdToken()
+    token: () => auth.currentUser.getIdToken(),
+    // v77: storico delle prove di canto, un documento per persona e pezzo (collezione "canto")
+    storicoLeggi: async (chiave) => { const io = localStorage.getItem('prove_user_id'); if (!io) return null; const s = await getDoc(doc(db, 'canto', io + '_' + chiave)); return s.exists() ? s.data() : {}; },
+    storicoScrivi: async (chiave, dati) => { const io = localStorage.getItem('prove_user_id'); if (!io) return false; const d = { membroId: io, pezzo: chiave, titolo: dati.titolo || '', aggiornato: Date.now() }; if (dati.prove && dati.prove.length) d.prove = arrayUnion(...dati.prove); if (dati.prima) d.prima = dati.prima; await setDoc(doc(db, 'canto', io + '_' + chiave), d, { merge: true }); return true; }
   };
 }
 window.dispatchEvent(new Event('fb-pronto'));
@@ -1017,7 +1041,7 @@ async function apriBrano(id) {
   state.brano = b;
   $('#st-sub').textContent = b.titolo + (b.artista ? ' · ' + b.artista : '');
   $('#st-elimina').classList.toggle('hidden', String(b.id).startsWith('app-'));
-  $('#st-ultimo').textContent = b.miglior != null ? `Migliore ${b.miglior}% · ultimo ${b.ultimo}%` : 'Mai cantato';
+  preparaStorico(b);
   try { state.score = await caricaScore(b); } catch (e) { toast('Non riesco a leggere il file: ' + (e.message || e), 5000); if (!ID_APP) mostra('brani'); return false; }
   // Spartito e Canta hanno ciascuno la sua traccia: quella che leggi e quella che canti
   const valida = (i) => i != null && i < state.score.tracks.length;
@@ -1060,7 +1084,7 @@ function statoScendi() {
   return { accorda, msg };
 }
 function aggiornaSetup() {
-  const b = state.brano; if (b) $('#st-ultimo').textContent = b.miglior != null ? `Migliore ${b.miglior}% · ultimo ${b.ultimo}%` : 'Mai cantato';
+  aggiornaRigaStorico();
   $('#st-tempo').textContent = state.tempo + '%';
   $('#st-trasp').textContent = (state.trasp > 0 ? '+' : '') + state.trasp;
   aggiornaScendi();
@@ -1540,6 +1564,7 @@ function disegnaSpartito() {
 
 function fermaEsecuzione() {
   const x = state.esec; if (!x) return;
+  provaInterrotta();
   salvaTempi();
   cancelAnimationFrame(x.raf);
   fermaBase();
@@ -1554,9 +1579,11 @@ function fineEsecuzione() {
   const gruppi = m.sezioni.length >= 2 ? m.sezioni.map(s => ({ nome: s.nome, testo: testoDi(s.note), p: perc(s.note) })) : m.versi.filter(v => v.note.length).map((v, i) => ({ nome: `Verso ${i + 1}`, testo: v.testo, p: perc(v.note) }));
   salvaTempi();
   cancelAnimationFrame(x.raf); state.esec = null; chiudiMic();
-  const b = state.brano; b.ultimo = tot; b.miglior = b.miglior == null ? tot : Math.max(b.miglior, tot); db.metti(b).catch(() => {});
+  const b = state.brano; b.ultimo = tot; b.miglior = b.miglior == null ? tot : Math.max(b.miglior, tot);
+  const fatta = registraProva(tot, m, null);
   mostra('fine');
-  $('#fi-titolo').textContent = b.titolo; $('#fi-sub').textContent = `${state.tempo}%${state.trasp ? ` · ${state.trasp > 0 ? '+' : ''}${state.trasp}` : ''}`;
+  $('#fi-titolo').textContent = b.titolo; $('#fi-sub').textContent = `Tempo ${state.tempo}% · ${nomeTon(state.trasp)}`;
+  disegnaAltreVolte(fatta);
   $('#fi-pct').textContent = tot;
   $('#fi-desc').textContent = tot >= 85 ? 'Intonazione sicura.' : tot >= 65 ? 'Bene; le frasi in rosso meritano un giro in più.' : tot >= 40 ? 'Prova a rallentare il tempo e a lavorare sulle frasi peggiori.' : 'Molte note mancate: controlla cuffie, microfono e tonalità.';
   $('#fi-fascia').textContent = m.sezioni.length >= 2 ? 'Per sezione' : 'Per verso';
@@ -1568,6 +1595,126 @@ function fineEsecuzione() {
     l.appendChild(r);
   });
 }
+
+// ------------------------------------------------------------ storico delle prove (v77)
+// Ogni prova: { il: quando (ms), tr: semitoni rispetto all'originale, tp: tempo %, p: punteggio %, tn: traccia cantata,
+// a: secondi del brano a cui è stata interrotta (manca se cantata fino in fondo) }. Sta nel brano sul telefono
+// (brano.storico) e, per chi è della band e canta un pezzo dell'app, anche nel database (collezione "canto",
+// un documento per persona e pezzo): così resta cambiando telefono. Le due liste si uniscono per «il».
+const MAX_STORICO = 400;
+const percNote = (note) => { let ok = 0, tot = 0; for (const n of note) { if (n.tot) ok += n.dur * (n.ok / n.tot); tot += n.dur; } return tot ? Math.round(100 * ok / tot) : 0; };
+const nomeTon = (n) => !n ? 'tonalità originale' : `${Math.abs(n)} ${Math.abs(n) === 1 ? 'semitono' : 'semitoni'} ${n < 0 ? 'sotto' : 'sopra'}`;
+const segnoTon = (n) => n < 0 ? '−' + (-n) : n > 0 ? '+' + n : '0';
+const chiaveStorico = () => ID_APP ? (RACCOLTA === 'studio' ? 's-' : '') + ID_APP : null;
+const storicoRemoto = () => { if (!ID_APP || state.ruolo !== 'band') return null; const r = PONTE || window.__fb; return r && r.storicoLeggi && r.storicoScrivi ? r : null; };
+const ordinaStorico = (l) => l.sort((a, b) => b.il - a.il).slice(0, MAX_STORICO);
+function preparaStorico(b) {
+  // punteggi salvati prima della v77: resta solo il migliore e l'ultimo, con la tonalità di adesso (non è detto fosse quella)
+  if (!Array.isArray(b.storico)) { b.storico = []; if (b.miglior != null) b.prima = { miglior: b.miglior, ultimo: b.ultimo == null ? b.miglior : b.ultimo, tr: b.trasp || 0 }; db.metti(b).catch(() => {}); }
+  aggiornaRigaStorico();
+  sincronizzaStorico(b);
+}
+async function sincronizzaStorico(b) {
+  const r = storicoRemoto(), chiave = chiaveStorico(); if (!r || !chiave || b.id !== 'app-' + ID_APP) return;
+  try {
+    const d = await r.storicoLeggi(chiave); if (!d) return;
+    const remote = Array.isArray(d.prove) ? d.prove : [];
+    const hoGia = new Set(b.storico.map(p => p.il)), suGia = new Set(remote.map(p => p.il));
+    const daSalire = b.storico.filter(p => !suGia.has(p.il)), daScendere = remote.filter(p => p && p.il && !hoGia.has(p.il));
+    const primaSu = b.prima && !d.prima;
+    let cambiato = false;
+    if (!b.prima && d.prima) { b.prima = d.prima; cambiato = true; }
+    if (daScendere.length) { b.storico = ordinaStorico(b.storico.concat(daScendere)); cambiato = true; }
+    if (cambiato) db.metti(b).catch(() => {});
+    if (daSalire.length || primaSu) await r.storicoScrivi(chiave, { titolo: b.titolo || '', prove: daSalire, prima: primaSu ? b.prima : null });
+    if (state.brano === b) { aggiornaRigaStorico(); if (!$('#storico').classList.contains('hidden')) disegnaStorico(); }
+  } catch (e) { /* senza rete o con le regole non ancora pubblicate lo storico resta sul telefono e sale alla prossima apertura */ }
+}
+function registraProva(p, m, secondi) {
+  const b = state.brano; if (!b) return null;
+  if (!Array.isArray(b.storico)) b.storico = [];
+  const prova = { il: Date.now(), tr: state.trasp || 0, tp: state.tempo, p, tn: nomeBreve(state.score.tracks[state.traccia], state.traccia) };
+  if (secondi != null) prova.a = secondi;
+  b.storico = ordinaStorico([prova].concat(b.storico));
+  db.metti(b).catch(() => {});
+  const r = storicoRemoto(), chiave = chiaveStorico();
+  if (r && chiave) Promise.resolve().then(() => r.storicoScrivi(chiave, { titolo: b.titolo || '', prove: [prova] })).catch(() => {});
+  aggiornaRigaStorico();
+  return prova;
+}
+// chiusa o ricominciata prima della fine: conta se è stato cantato almeno un terzo delle note (per durata)
+function provaInterrotta() {
+  const x = state.esec; if (!x || x.finita || !x.partito || x.interrottaSalvata) return;
+  const tk = tickOra(), m = x.m;
+  const passate = m.note.filter(n => n.tick + n.dur <= tk);
+  const dur = (l) => l.reduce((s, n) => s + n.dur, 0);
+  const tutto = dur(m.note); if (!tutto || dur(passate) / tutto < 1 / 3) return;
+  x.interrottaSalvata = true;
+  registraProva(percNote(passate), m, Math.round(tk / (x.tempoCorr || x.tickPerMs) / 1000));
+}
+const GIORNI = ['Domenica', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato'], MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+function quando(ms, conOra) {
+  const d = new Date(ms), o = new Date(), g0 = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const gg = Math.round((g0(o) - g0(d)) / 86400000), ora = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+  if (gg === 0) return 'Oggi, ' + ora;
+  const g = gg === 1 ? 'Ieri' : `${GIORNI[d.getDay()]} ${d.getDate()} ${MESI[d.getMonth()]}${d.getFullYear() !== o.getFullYear() ? ' ' + d.getFullYear() : ''}`;
+  return conOra ? `${g}, ${ora}` : g;
+}
+const minSec = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+function rigaProva(p, lungo, adesso) {
+  const r = document.createElement('div'); r.className = 'riga' + (adesso ? ' adesso' : '');
+  r.innerHTML = `<div class="ton ${p.tr < 0 ? 'giu' : p.tr > 0 ? 'su' : ''}">${segnoTon(p.tr)}</div><div class="txt"><div class="t"></div><div class="s"></div></div><div class="pct ${classe(p.p)}">${p.p}%</div>`;
+  $('.t', r).textContent = quando(p.il, lungo);
+  $('.s', r).textContent = [`tempo ${p.tp}%`, p.a != null ? `interrotta a ${minSec(p.a)}` : (lungo ? p.tn : '')].filter(Boolean).join(' · ');
+  return r;
+}
+function fascia(testo) { const f = document.createElement('div'); f.className = 'fascia'; f.textContent = testo; return f; }
+function aggiornaRigaStorico() {
+  const b = state.brano; if (!b) return;
+  const l = b.storico || [], n = l.length;
+  const migliore = Math.max(...l.filter(p => p.a == null).map(p => p.p), b.miglior == null ? -1 : b.miglior);
+  $('#st-ultimo').textContent = n ? `${n} ${n === 1 ? 'prova' : 'prove'}${migliore >= 0 ? ` · migliore ${migliore}%` : ''}` : b.miglior != null ? `Migliore ${b.miglior}% · ultimo ${b.ultimo}%` : 'Mai cantato';
+}
+// nel risultato: le ultime prove dello stesso pezzo, se ce ne sono altre
+function disegnaAltreVolte(fatta) {
+  const b = state.brano, el = $('#fi-storico'); el.innerHTML = '';
+  const l = b.storico || []; if (l.length < 2 && !b.prima) return;
+  const f = fascia('Le altre volte');
+  const a = document.createElement('button'); a.className = 'fascia-link'; a.dataset.az = 'storico'; a.dataset.da = 'fine'; a.textContent = `Storico · ${l.length} ${l.length === 1 ? 'prova' : 'prove'}`;
+  f.appendChild(a); el.appendChild(f);
+  for (const p of l.slice(0, 3)) el.appendChild(rigaProva(p, false, p === fatta));
+}
+function disegnaStorico() {
+  const b = state.brano, el = $('#sto-corpo'); el.innerHTML = '';
+  const l = b.storico || [];
+  $('#sto-sub').textContent = b.titolo + (l.length ? ` · ${l.length} ${l.length === 1 ? 'prova' : 'prove'} dal ${new Date(l[l.length - 1].il).getDate()} ${MESI[new Date(l[l.length - 1].il).getMonth()]}` : '');
+  if (!l.length && !b.prima) { const p = document.createElement('p'); p.className = 'nota'; p.style.marginTop = '22px'; p.textContent = 'Ancora nessuna prova. Canta il pezzo: ogni volta restano qui la data, la tonalità, il tempo e il punteggio.'; el.appendChild(p); return; }
+  if (l.length) {
+    el.appendChild(fascia('Per tonalità'));
+    const per = new Map(); for (const p of l) { if (!per.has(p.tr)) per.set(p.tr, []); per.get(p.tr).push(p); }
+    // più provata prima; a parità la più vicina all'originale
+    for (const [tr, pp] of [...per].sort((x, y) => y[1].length - x[1].length || Math.abs(x[0]) - Math.abs(y[0]))) {
+      const intere = pp.filter(p => p.a == null), base = intere.length ? intere : pp;
+      const mg = Math.max(...base.map(p => p.p)), media = Math.round(base.reduce((s, p) => s + p.p, 0) / base.length);
+      const r = document.createElement('div'); r.className = 'riga';
+      r.innerHTML = `<div class="ton ${tr < 0 ? 'giu' : tr > 0 ? 'su' : ''}">${segnoTon(tr)}</div><div class="txt"><div class="t"></div><div class="s"></div><div class="barra"><div class="${classe(mg)}" style="width:${mg}%"></div></div></div><div class="pct ${classe(mg)}">${mg}%<small>migliore</small></div>`;
+      const nome = nomeTon(tr); $('.t', r).textContent = nome[0].toUpperCase() + nome.slice(1);
+      $('.s', r).textContent = `${pp.length} ${pp.length === 1 ? 'prova' : 'prove'} · media ${media}%${intere.length ? '' : ' · solo interrotte'}`;
+      el.appendChild(r);
+    }
+    el.appendChild(fascia('Tutte le prove'));
+    for (const p of l) el.appendChild(rigaProva(p, true, false));
+  }
+  if (b.prima) {
+    if (!l.length) el.appendChild(fascia('Tutte le prove'));
+    const r = rigaProva({ il: 0, tr: b.prima.tr || 0, tp: 0, p: b.prima.miglior }, true, false); r.classList.add('vecchia');
+    $('.t', r).textContent = 'Prima dello storico';
+    $('.s', r).classList.add('piu'); $('.s', r).textContent = `il migliore di allora${b.prima.ultimo !== b.prima.miglior ? `, ultimo ${b.prima.ultimo}%` : ''} · tonalità di adesso, non certa`;
+    el.appendChild(r);
+  }
+}
+function apriStorico(da) { if (!state.brano) return; state.storicoDa = da === 'fine' ? 'fine' : 'setup'; if (state.storicoDa === 'setup') try { api && api.pause(); } catch (e) {} disegnaStorico(); mostra('storico'); $('#sto-corpo').scrollTop = 0; sincronizzaStorico(state.brano); }
+function chiudiStorico() { if (state.storicoDa === 'fine') mostra('fine'); else { mostra('setup'); aggiornaSetup(); } }
 
 // ------------------------------------------------------------ azioni
 document.addEventListener('click', async (e) => {
@@ -1605,7 +1752,9 @@ document.addEventListener('click', async (e) => {
   }  else if (az === 'azzera-tempi') { state.brano.tempiTesto = null; db.metti(state.brano).catch(() => {}); aggiornaSetup(); toast('Punti di partenza delle righe azzerati'); }
   else if (az === 'chiudi-esec') { fermaEsecuzione(); if (state.cantaDaSpartito) apriSpartito(); else chiudiTutto(); }   // si torna dove si era entrati
   else if (az === 'riprova') avviaEsecuzione();
-  else if (az === 'ricomincia') { const x = state.esec; if (!x) return; for (const n of x.m.note) { n.ok = 0; n.tot = 0; } x.traccia = []; x.riga = -1; x_righeDis = -2; api.stop(); api.tickPosition = 0; disegnaTesto(0); partenza(); }
+  else if (az === 'storico') apriStorico(b.dataset.da);
+  else if (az === 'storico-indietro') chiudiStorico();
+  else if (az === 'ricomincia') { const x = state.esec; if (!x) return; provaInterrotta(); for (const n of x.m.note) { n.ok = 0; n.tot = 0; } x.traccia = []; x.riga = -1; x_righeDis = -2; api.stop(); api.tickPosition = 0; disegnaTesto(0); partenza(); }
   else if (az === 'play') { const x = state.esec; if (!x) return; if (mic.ctx && mic.ctx.state !== 'running') mic.ctx.resume(); if (!x.partito) partenza(); else { if (x.suona) x.tickPausa = tickOra(); api.playPause(); } }
 });
 for (const [id, k] of [['#st-guida', 'guida'], ['#st-metro', 'metro'], ['#st-tol', 'tol']]) $(id).addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; state[k] = +b.dataset.v; aggiornaSetup(); });
@@ -1873,6 +2022,7 @@ window.__indietro = () => {
   if (aperto) { aperto.classList.add('hidden'); return true; }
   const vis = [...document.querySelectorAll('.schermo')].find(x => !x.classList.contains('hidden'));
   const id = vis && vis.id;
+  if (id === 'storico') { chiudiStorico(); return true; }
   if (id === 'setup') { if (state.origine === 'canta') avviaEsecuzione(); else apriSpartito(); return true; }
   if ((id === 'esec' || id === 'fine') && state.cantaDaSpartito) { fermaEsecuzione(); apriSpartito(); return true; }
   return false;
