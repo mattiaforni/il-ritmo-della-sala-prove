@@ -2,6 +2,15 @@
   "nota": "Novità dell'app scritte per la band, dalla più recente. Le legge il bot Telegram (/aggiornamenti). A ogni versione nuova si aggiunge una voce in cima.",
   "voci": [
     {
+      "versione": "78",
+      "data": "2026-12-12",
+      "titolo": "La ricerca delle tablature",
+      "punti": [
+        "La ricerca su Songsterr dal foglio «Tablatura» e da «Da cantare» parte dal telefono, perché Songsterr rifiutava quelle fatte dal server dell'app.",
+        "Se la ricerca non riesce, il messaggio dice il motivo."
+      ]
+    },
+    {
       "versione": "77",
       "data": "2026-11-28",
       "titolo": "Lo storico di Canta",
