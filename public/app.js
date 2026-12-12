@@ -34,7 +34,7 @@ const SP_FALLBACK = "data:image/svg+xml," + encodeURIComponent(
 const IS_ANDROID = /Android/i.test(navigator.userAgent);
 const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 // A ogni pubblicazione aumentare insieme: APP_VERSION qui, "version" in version.json, CACHE in sw.js.
-const APP_VERSION = "77";
+const APP_VERSION = "78";
 // Versione dei dati salvati sul telefono: si aumenta solo quando serve una pulizia (vedi MIGRAZIONI).
 const DATA_VERSION = 2;
 // parti del setup di una canzone: legate alla parte, non alla persona (chi suona cosa cambia da pezzo a pezzo).
@@ -4034,6 +4034,31 @@ function programmaRicerca(q, subito = false) {
   clearTimeout(cercaTimer);
   cercaTimer = setTimeout(() => cercaPezzi(q), subito ? 0 : 450);
 }
+// ricerca su Songsterr direttamente dal telefono: stessi risultati e stesso formato della funzione `tab` (op cerca)
+const slugTab = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+  .replace(/['’]/g, "").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+function risultatiSongsterr(lista) {
+  const visti = new Set();
+  return lista.map(x => {
+    const songId = Number(x.songId ?? x.id);
+    const artista = typeof x.artist === "string" ? x.artist : (x.artist && (x.artist.name || x.artist.nameWithoutThePrefix)) || "";
+    return { songId, titolo: String(x.title || "").trim(), artista: String(artista).trim(), player: x.hasPlayer !== false };
+  }).filter(x => x.songId > 0 && x.titolo && x.player && !visti.has(x.songId) && visti.add(x.songId))
+    .slice(0, 20).map(({ songId, titolo, artista }) => ({ songId, titolo, artista,
+      url: `https://www.songsterr.com/a/wsa/${slugTab(`${artista} ${titolo}`) || "tab"}-tab-s${songId}` }));
+}
+async function cercaSongsterrDiretta(q) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const r = await fetch(`https://www.songsterr.com/api/songs?pattern=${encodeURIComponent(q.slice(0, 80))}&size=25`,
+      { credentials: "omit", referrerPolicy: "no-referrer", signal: ctl.signal });
+    if (!r.ok) throw new Error(`Songsterr ${r.status}`);
+    const lista = await r.json();
+    if (!Array.isArray(lista)) throw new Error("risposta di Songsterr non riconosciuta");
+    return risultatiSongsterr(lista);
+  } finally { clearTimeout(t); }
+}
 async function cercaPezzi(testo) {
   const k = state.cerca;
   if (!k) return;
@@ -4050,9 +4075,17 @@ async function cercaPezzi(testo) {
   if (q.length < 2) { k.stato = ""; k.risultati = null; aggiornaRisultati(); return; }
   k.stato = "cerco"; aggiornaRisultati();
   try {
-    const j = await chiamaTabFn("cerca", { q });
+    // prima dal telefono (Songsterr rifiuta spesso le richieste del server dell'app), poi dalla funzione
+    let ris = null;
+    try { ris = await cercaSongsterrDiretta(q); }
+    catch (e1) { console.warn("ricerca diretta su Songsterr", e1); }
     if (n !== cercaN || state.cerca !== k) return;
-    k.risultati = Array.isArray(j.risultati) ? j.risultati : []; k.stato = "";
+    if (!ris) {
+      const j = await chiamaTabFn("cerca", { q });
+      if (n !== cercaN || state.cerca !== k) return;
+      ris = Array.isArray(j.risultati) ? j.risultati : [];
+    }
+    k.risultati = ris; k.stato = "";
   } catch (e) {
     if (n !== cercaN || state.cerca !== k) return;
     k.stato = "errore"; k.errore = e.message || String(e);

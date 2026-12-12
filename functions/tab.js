@@ -119,7 +119,11 @@ async function cercaSongsterr(q) {
     try { lista = await prendi(u, "json", 12000); if (Array.isArray(lista)) break; }
     catch (e) { ultimo = e; }
   }
-  if (!Array.isArray(lista)) throw ultimo || new Error("ricerca non disponibile");
+  if (!Array.isArray(lista)) {
+    const e = ultimo || new Error("risposta non riconosciuta");
+    if (!ultimo) e.formato = true;
+    throw e;
+  }
   const visti = new Set();
   return lista.map(x => {
     const songId = Number(x.songId ?? x.id);
@@ -222,7 +226,14 @@ function crea({ cors, ruolo, REGIONE }) {
       }
     } catch (e) {
       console.error("tab cerca", e);
-      res.status(502).json({ error: "Songsterr non risponde alla ricerca" });
+      // il motivo vero, per capire dall'app che cosa non va
+      const perche = e.status === 429 ? "Songsterr rifiuta le richieste del server dell'app (troppi accessi): riprova fra qualche minuto"
+        : e.status === 403 ? "Songsterr blocca le richieste del server dell'app"
+        : e.status ? `Songsterr risponde con un errore (${e.status})`
+        : e.formato ? "la ricerca di Songsterr ha cambiato formato"
+        : e.name === "AbortError" ? "Songsterr non risponde in tempo"
+        : "Songsterr non risponde alla ricerca";
+      res.status(502).json({ error: perche });
       return;
     }
     const id = String(canzoneId || "").replace(/[^A-Za-z0-9_-]/g, "");
