@@ -34,7 +34,7 @@ const SP_FALLBACK = "data:image/svg+xml," + encodeURIComponent(
 const IS_ANDROID = /Android/i.test(navigator.userAgent);
 const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 // A ogni pubblicazione aumentare insieme: APP_VERSION qui, "version" in version.json, CACHE in sw.js.
-const APP_VERSION = "78";
+const APP_VERSION = "79";
 // Versione dei dati salvati sul telefono: si aumenta solo quando serve una pulizia (vedi MIGRAZIONI).
 const DATA_VERSION = 2;
 // parti del setup di una canzone: legate alla parte, non alla persona (chi suona cosa cambia da pezzo a pezzo).
@@ -1430,9 +1430,8 @@ const plurale = (n, uno, molti) => `${n} ${n === 1 ? uno : molti}`;
 function contesto(tab) {
   if (!state.account || !state.ready.canzoni) return "";
   if (tab === "scaletta") {
-    // si dice solo quanti pezzi mancano di registrazione: la riga resta corta accanto al prossimo appuntamento
-    const l = scaletta(), senza = state.ready.registrazioni ? l.filter(c => !regDelPezzo(c)).length : 0;
-    return plurale(l.length, "pezzo", "pezzi") + (senza ? ` · ${senza} senza audio` : "");
+    const l = scaletta(), pronti = l.filter(c => statoTask(c).pronta).length;
+    return plurale(l.length, "pezzo", "pezzi") + (pronti ? ` · ${plurale(pronti, "pronto", "pronti")}` : "");
   }
   if (tab === "proposte") {
     const l = proposte(), dv = state.user || state.fan ? l.filter(c => !mioVoto(c)).length : 0;
@@ -1595,8 +1594,8 @@ function renderScaletta() {
   const aperta = state.songPage && state.canzoni.find(c => c.id === state.songPage);
   if (state.songPage && !aperta) lasciaCanzone();   // eliminata da qualcun altro
   if (aperta) { $("#view-scaletta").innerHTML = songPage(aperta); return; }
-  // v73: la Scaletta è il lettore delle nostre registrazioni. Solo i pezzi, in ordine; la playlist
-  // di Spotify in fondo, l'accordatore sopra il «+». La scheda Generale non c'è più.
+  // I pezzi in ordine con i loro task (v79); la playlist di Spotify in fondo, l'accordatore sopra il «+».
+  // I task generali stanno in Personale.
   const lista = scaletta();
   let html = odgStriscia() + lista.map((c, i) => songCard(c, i + 1)).join("");
   if (!lista.length) html += `<p class="empty big">Nessuna canzone in scaletta.${state.fan ? "" : " Aggiungine una con il +."}</p>`;
@@ -1610,21 +1609,25 @@ function statoTask(c) {
   const pronta = !isGenerale(c) && ts.length > 0 && done === ts.length;
   return { ts, done, pronta, p: pct(done, ts.length) };
 }
-// Riga della scaletta (v73): numero, titolo, artista e i tre puntini. Toccando la riga parte la nostra
-// registrazione del pezzo e poi quelle dei pezzi che seguono; i tre puntini aprono la pagina del pezzo
-// (registrazioni, task, tablatura, accordi, setup). Un pezzo senza registrazioni apre la sua pagina.
+// Riga della scaletta (v79): numero, titolo, artista, task fatti e il filetto che si riempie con l'avanzamento.
+// Toccando la riga si apre la pagina del pezzo; solo l'icona a destra fa partire la nostra registrazione
+// (e poi quelle dei pezzi che seguono). Senza registrazioni l'icona non c'è.
 function songCard(c, n) {
+  const { ts, done, pronta, p } = statoTask(c);
   const reg = regDelPezzo(c);
   const inAscolto = !!reg && state.playId === reg.id;
-  const sotto = [esc(c.artista || ""), reg ? "" : `<span class="senza-reg">senza registrazione</span>`].filter(Boolean).join(" · ");
+  const conto = !ts.length ? "" : pronta ? `<span class="cnt ok">pronta</span>`
+    : `<span class="cnt" aria-label="${done} task fatti su ${ts.length}">${done}/${ts.length}</span>`;
   return `
-  <article class="brano${inAscolto ? " in-ascolto" : ""}${reg ? "" : " muto"}" data-action="${reg ? "play-pezzo" : "open-song"}" data-id="${c.id}"${reg ? ` data-reg="${reg.id}"` : ""} role="button" tabindex="0" aria-label="${reg ? "Ascolta" : "Apri"} ${esc(c.titolo)}">
-    <span class="num" aria-hidden="true"><span class="num-n">${n}</span>${IC("audio", "num-onda")}</span>
+  <article class="brano${pronta ? " pronta" : ""}" data-action="open-song" data-id="${c.id}" role="button" tabindex="0" aria-label="Apri ${esc(c.titolo)}">
+    <span class="num" aria-hidden="true">${n}</span>
     <div class="brano-testo">
       <h2 class="song-title">${esc(c.titolo)}</h2>
-      <div class="song-artist">${sotto}</div>
+      <div class="song-artist">${esc(c.artista || "")}</div>
     </div>
-    <button type="button" class="brano-altro" data-action="open-song" data-id="${c.id}" aria-label="Pagina di ${esc(c.titolo)}" title="Pagina del pezzo">${IC("altro")}</button>
+    ${conto || "<span></span>"}
+    ${reg ? `<button type="button" class="reg-btn${inAscolto ? " on" : ""}" data-action="play-pezzo" data-id="${c.id}" data-reg="${reg.id}" aria-label="Ascolta la nostra registrazione di ${esc(c.titolo)}" title="Ascolta la nostra registrazione">${IC("audio")}</button>` : "<span></span>"}
+    <span class="brano-linea" aria-hidden="true"><i style="width:${p}%"></i></span>
   </article>`;
 }
 function apriCanzone(id) {
@@ -1710,14 +1713,13 @@ function songPage(c) {
       ${gen ? "" : rigaPezzo(c)}
       ${linkBlock(c)}
     </header>
-    ${gen ? "" : recsCard(c)}
     <section class="sez">
       <h3 class="fascia">Task <small${pronta ? ` class="ok"` : ""}>${pronta ? "pronta" : `${done} di ${ts.length}`}</small></h3>
       <div class="bar pg-bar"><i class="${pronta ? "ok" : ""}" style="width:${p}%"></i></div>
       ${ts.length ? ts.map(taskRow).join("") : `<p class="empty">Nessun task per ${gen ? "ora" : "questo pezzo"}.</p>`}
       ${nuovoTask}
     </section>
-    ${gen ? "" : appuntiCard(c) + setupCard(c) + (state.fan ? "" : `
+    ${gen ? "" : appuntiCard(c) + setupCard(c) + recsCard(c) + (state.fan ? "" : `
     <div class="pg-actions">
       <button class="btn quiet" data-action="up" data-id="${c.id}" ${idx <= 0 ? "disabled" : ""} aria-label="Sposta su nella scaletta" title="Sposta su">${IC("sopra")}</button>
       <button class="btn quiet" data-action="down" data-id="${c.id}" ${idx < 0 || idx === lista.length - 1 ? "disabled" : ""} aria-label="Sposta giù nella scaletta" title="Sposta giù">${IC("sotto")}</button>
@@ -3369,7 +3371,7 @@ function syncPlayer() {
     if (b.dataset.stato !== (p ? "pausa" : "play")) { b.dataset.stato = p ? "pausa" : "play"; b.innerHTML = IC(p ? "pausa" : "play"); }
     b.setAttribute("aria-label", p ? "Pausa" : "Riproduci");
   });
-  document.querySelectorAll(".brano[data-reg]").forEach(b => b.classList.toggle("in-ascolto", !!cur && b.dataset.reg === cur));
+  document.querySelectorAll(".reg-btn").forEach(b => b.classList.toggle("on", !!cur && b.dataset.reg === cur));
   document.querySelectorAll("[data-prog]").forEach(i => {
     if (state.ltTrascina && i.closest(".lt-barra")) return;
     i.style.width = (i.dataset.prog === cur && isFinite(dur) && dur > 0) ? `${player.currentTime / dur * 100}%` : "0%";
@@ -4375,7 +4377,7 @@ async function act(btn) {
       break;
     }
     case "play-pezzo": {
-      // dalla riga della scaletta: la registrazione del pezzo e poi quelle dei pezzi che seguono
+      // dall'icona sulla riga della scaletta: la registrazione del pezzo e poi quelle dei pezzi che seguono
       const c = state.canzoni.find(x => x.id === id);
       const r = c && regDelPezzo(c);
       if (!r) break;
