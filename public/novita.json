@@ -2,6 +2,16 @@
   "nota": "Novità dell'app scritte per la band, dalla più recente. Le legge il bot Telegram (/aggiornamenti). A ogni versione nuova si aggiunge una voce in cima.",
   "voci": [
     {
+      "versione": "79",
+      "data": "2026-12-30",
+      "titolo": "La Scaletta torna ai task",
+      "punti": [
+        "Toccando un pezzo della Scaletta si apre la sua pagina, con i task in cima. La registrazione non parte più da sola.",
+        "Ogni riga mostra di nuovo i task fatti, con la linea che si riempie e «pronta» quando sono finiti tutti.",
+        "Per ascoltare la nostra registrazione si tocca l'icona a destra: poi seguono quelle degli altri pezzi, come prima."
+      ]
+    },
+    {
       "versione": "78",
       "data": "2026-12-12",
       "titolo": "La ricerca delle tablature",

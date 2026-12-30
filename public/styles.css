@@ -303,33 +303,32 @@ button.ini.on { border-color: transparent; color: #fff; }
 .links a:active, .links button:active { background: var(--linea); }
 .links .ico { width: 22px; height: 22px; }
 
-/* v73: la riga è un tasto «ascolta»; a destra i tre puntini aprono la pagina del pezzo */
+/* v79: la riga apre la pagina del pezzo; a destra i task fatti e l'icona che fa partire la registrazione */
 .brano {
   position: relative;
-  display: grid; grid-template-columns: 26px minmax(0, 1fr) 44px; gap: 0 12px; align-items: center;
+  display: grid; grid-template-columns: 26px minmax(0, 1fr) auto 44px; gap: 0 10px; align-items: center;
   padding: 13px 0; min-height: 64px;
-  border-bottom: 1px solid var(--linea);
   cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
 .num { font: 400 22px/1 var(--display); color: var(--inchiostro-3); text-align: left; font-variant-numeric: tabular-nums; }
 .num svg { width: 18px; height: 18px; color: var(--ambra); }
-.num .num-onda { display: none; width: 22px; height: 22px; color: var(--accento); }
 .song-title { font: 500 16.5px/1.25 var(--ui); margin: 0; overflow-wrap: anywhere; }
 .song-artist { font-size: 13px; color: var(--inchiostro-2); margin-top: 1px; }
-.senza-reg { color: var(--inchiostro-3); }
-.brano.in-ascolto .song-title { color: var(--accento); }
-.brano.in-ascolto .num-n { display: none; }
-.brano.in-ascolto .num-onda { display: block; }
-.brano-altro {
+.reg-btn {
   display: grid; place-items: center; width: 44px; height: 44px; margin-right: -10px;
-  background: none; border: 0; padding: 0; border-radius: 50%;
-  color: var(--inchiostro-2); cursor: pointer;
+  background: none; border: 0; padding: 0; border-radius: var(--r);
+  color: var(--inchiostro-3); cursor: pointer;
 }
-.brano-altro svg { width: 22px; height: 22px; }
-.brano-altro:active { background: var(--linea); }
-.brano:active:not(:has(.brano-altro:active)) { background: var(--foglio-2); }
-.brano:focus-visible, .brano-altro:focus-visible { outline: 2px solid var(--accento); outline-offset: 2px; }
-.cnt { font-size: 12.5px; color: var(--inchiostro-3); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 30px; text-align: right; }
+.reg-btn svg { width: 22px; height: 22px; }
+.reg-btn.on { color: var(--accento); }
+.reg-btn:active { background: var(--linea); }
+.brano:active:not(:has(.reg-btn:active)) { background: var(--foglio-2); }
+.brano:focus-visible, .reg-btn:focus-visible { outline: 2px solid var(--accento); outline-offset: 2px; }
+/* il filetto sotto ogni pezzo è anche il suo avanzamento */
+.brano-linea { position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--linea); }
+.brano-linea i { position: absolute; left: 0; bottom: 0; height: 2px; width: 0; background: var(--accento); transition: width .4s ease; }
+.brano.pronta .brano-linea i { background: var(--verde); }
+.cnt { font-size: 13px; color: var(--inchiostro-2); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 30px; text-align: right; }
 .cnt.ok { color: var(--verde); font-weight: 500; }
 /* la playlist di Spotify chiude la scaletta */
 #view-scaletta > .pl-strip { margin-top: 18px; border-bottom: none; }
