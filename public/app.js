@@ -34,7 +34,7 @@ const SP_FALLBACK = "data:image/svg+xml," + encodeURIComponent(
 const IS_ANDROID = /Android/i.test(navigator.userAgent);
 const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 // A ogni pubblicazione aumentare insieme: APP_VERSION qui, "version" in version.json, CACHE in sw.js.
-const APP_VERSION = "79";
+const APP_VERSION = "80";
 // Versione dei dati salvati sul telefono: si aumenta solo quando serve una pulizia (vedi MIGRAZIONI).
 const DATA_VERSION = 2;
 // parti del setup di una canzone: legate alla parte, non alla persona (chi suona cosa cambia da pezzo a pezzo).
@@ -319,11 +319,11 @@ const mioVoto = (c) => state.fan ? ((c.votiFan || {})[fanId()] || {}).voto || nu
 const conMioVoto = (c, voto) => state.fan
   ? { ...c, votiFan: { ...(c.votiFan || {}), [fanId()]: voto ? { voto, nome: state.fanNome || "" } : undefined } }
   : { ...c, reazioni: { ...(c.reazioni || {}), [state.user]: voto } };
-// dove finisce una proposta nella classifica di chi usa l'app dopo il suo voto
+// dove finisce una proposta nella classifica dopo il voto di chi usa l'app
 function posizioneDopoVoto(id, voto) {
   const lista = proposte()
     .map(c => c.id === id ? conMioVoto(c, voto) : c)
-    .filter(c => mioVoto(c)).sort(perClassifica);
+    .sort(perClassifica);
   return { pos: lista.findIndex(c => c.id === id) + 1, tot: lista.length };
 }
 const msgPosizione = (id, voto) => { const { pos, tot } = posizioneDopoVoto(id, voto); return pos ? ` Ora è ${pos}ª su ${tot}.` : ""; };
@@ -1430,8 +1430,7 @@ const plurale = (n, uno, molti) => `${n} ${n === 1 ? uno : molti}`;
 function contesto(tab) {
   if (!state.account || !state.ready.canzoni) return "";
   if (tab === "scaletta") {
-    const l = scaletta(), pronti = l.filter(c => statoTask(c).pronta).length;
-    return plurale(l.length, "pezzo", "pezzi") + (pronti ? ` · ${plurale(pronti, "pronto", "pronti")}` : "");
+    return plurale(scaletta().length, "pezzo", "pezzi");
   }
   if (tab === "proposte") {
     const l = proposte(), dv = state.user || state.fan ? l.filter(c => !mioVoto(c)).length : 0;
@@ -1594,7 +1593,7 @@ function renderScaletta() {
   const aperta = state.songPage && state.canzoni.find(c => c.id === state.songPage);
   if (state.songPage && !aperta) lasciaCanzone();   // eliminata da qualcun altro
   if (aperta) { $("#view-scaletta").innerHTML = songPage(aperta); return; }
-  // I pezzi in ordine con i loro task (v79); la playlist di Spotify in fondo, l'accordatore sopra il «+».
+  // I pezzi in ordine; i task si vedono nella pagina di ciascuno (v80); la playlist di Spotify in fondo, l'accordatore sopra il «+».
   // I task generali stanno in Personale.
   const lista = scaletta();
   let html = odgStriscia() + lista.map((c, i) => songCard(c, i + 1)).join("");
@@ -1609,25 +1608,20 @@ function statoTask(c) {
   const pronta = !isGenerale(c) && ts.length > 0 && done === ts.length;
   return { ts, done, pronta, p: pct(done, ts.length) };
 }
-// Riga della scaletta (v79): numero, titolo, artista, task fatti e il filetto che si riempie con l'avanzamento.
+// Riga della scaletta (v80): numero, titolo e artista; i task stanno solo nella pagina del pezzo.
 // Toccando la riga si apre la pagina del pezzo; solo l'icona a destra fa partire la nostra registrazione
 // (e poi quelle dei pezzi che seguono). Senza registrazioni l'icona non c'è.
 function songCard(c, n) {
-  const { ts, done, pronta, p } = statoTask(c);
   const reg = regDelPezzo(c);
   const inAscolto = !!reg && state.playId === reg.id;
-  const conto = !ts.length ? "" : pronta ? `<span class="cnt ok">pronta</span>`
-    : `<span class="cnt" aria-label="${done} task fatti su ${ts.length}">${done}/${ts.length}</span>`;
   return `
-  <article class="brano${pronta ? " pronta" : ""}" data-action="open-song" data-id="${c.id}" role="button" tabindex="0" aria-label="Apri ${esc(c.titolo)}">
+  <article class="brano" data-action="open-song" data-id="${c.id}" role="button" tabindex="0" aria-label="Apri ${esc(c.titolo)}">
     <span class="num" aria-hidden="true">${n}</span>
     <div class="brano-testo">
       <h2 class="song-title">${esc(c.titolo)}</h2>
       <div class="song-artist">${esc(c.artista || "")}</div>
     </div>
-    ${conto || "<span></span>"}
     ${reg ? `<button type="button" class="reg-btn${inAscolto ? " on" : ""}" data-action="play-pezzo" data-id="${c.id}" data-reg="${reg.id}" aria-label="Ascolta la nostra registrazione di ${esc(c.titolo)}" title="Ascolta la nostra registrazione">${IC("audio")}</button>` : "<span></span>"}
-    <span class="brano-linea" aria-hidden="true"><i style="width:${p}%"></i></span>
   </article>`;
 }
 function apriCanzone(id) {
@@ -2529,14 +2523,10 @@ function commentoForm(c) {
     </form>`;
 }
 function renderProposte() {
-  // in alto, evidenziate, quelle che chi usa l'app non ha ancora votato (dalla più recente);
-  // sotto la classifica. Dopo un 👍 la proposta resta in alto finché è aperto il campo del commento.
-  const tieni = (c) => state.commentoVoto && state.commentoVoto.tieni && state.commentoVoto.id === c.id;
-  const daVotare = (c) => (state.user || state.fan) && (!mioVoto(c) || tieni(c));
-  const tutte = proposte();
-  const nuove = tutte.filter(daVotare).sort((a, b) => (b.ordine || 0) - (a.ordine || 0));
-  const classifica = tutte.filter(c => !daVotare(c)).sort(perClassifica);
-  const lista = nuove.concat(classifica);
+  // una classifica sola (v80): quelle che chi usa l'app non ha ancora votato stanno al loro posto,
+  // su fondo ambra e con scritto «da votare»
+  const daVotare = (c) => (state.user || state.fan) && !mioVoto(c);
+  const lista = proposte().sort(perClassifica);
   const card = (c, rango) => {
     const r = c.reazioni || {};
     const su = Object.keys(r).filter(n => r[n] === "up");
@@ -2584,10 +2574,11 @@ function renderProposte() {
     return `
     <article class="prop${daVotare(c) ? " da-votare" : ""}${dettagli ? " aperta" : ""}">
       <div class="prop-riga" data-action="voters" data-id="${c.id}" role="button" tabindex="0" aria-expanded="${!!dettagli}">
-        <span class="num" aria-hidden="true">${rango || ""}</span>
+        <span class="num" aria-hidden="true">${rango}</span>
         <div class="brano-testo">
           <h2 class="song-title">${esc(c.titolo)}${c.daFan ? ` <span class="etic-fan">fan</span>` : ""}</h2>
           <div class="song-artist">${esc(c.artista || "")}${com.length ? `<span class="ncom"> · ${com.length} ${com.length === 1 ? "commento" : "commenti"}</span>` : ""}</div>
+          ${daVotare(c) ? `<div class="da-votare-et">da votare</div>` : ""}
         </div>
         <div class="prop-voti">${voti}</div>
       </div>
@@ -2595,8 +2586,7 @@ function renderProposte() {
       ${dettagli}
     </article>`;
   };
-  const cards = (nuove.length ? `<h3 class="prop-sez amb">Da votare <small>${nuove.length}</small></h3>${nuove.map(c => card(c)).join("")}` : "") +
-    (classifica.length ? `<h3 class="prop-sez">Classifica</h3>${classifica.map((c, i) => card(c, i + 1)).join("")}` : "");
+  const cards = `<h3 class="prop-sez">Classifica</h3>${lista.map((c, i) => card(c, i + 1)).join("")}`;
   $("#view-proposte").innerHTML = plStrip("proposte") +
     (lista.length ? cards : `<p class="empty big">Nessuna proposta. Butta lì un pezzo da provare.</p>`) +
     addSongBlock("proposte", state.fan ? "Proponi una canzone" : "Proponi un pezzo", "Proponi");
@@ -4306,7 +4296,7 @@ async function act(btn) {
         document.querySelector(`[data-keep="vc-${id}"]`)?.focus();
       } else {
         // 👍: il voto vale subito, il commento è facoltativo (dalla pagina personale niente commento).
-        // Se non l'aveva ancora votata, resta in alto finché il campo del commento è aperto.
+        // «tieni»: era da votare, quindi alla chiusura del commento si dice dov'è in classifica.
         const nuova = !(c.reazioni || {})[state.user];
         state.commentoVoto = btn.closest("#view-personale") ? null : { id, voto: "up", tieni: nuova };
         await salvaVoto(c, "up", null);
@@ -5097,7 +5087,7 @@ mainEl.addEventListener("submit", async e => {
     const testo = form.testo.value.trim().replace(/\s+/g, " ");
     if (voto === "down" && !testo) { toast("Per il 👎 serve una riga sul perché."); form.testo.focus(); return; }
     form.testo.value = "";
-    // se arrivava da "Da votare", si dice dove è finita nella classifica
+    // se era ancora da votare, si dice dove è finita nella classifica
     const eraNuova = !(c.reazioni || {})[state.user] || (state.commentoVoto && state.commentoVoto.tieni);
     const dove = eraNuova ? msgPosizione(c.id, voto) : "";
     state.commentoVoto = null;
