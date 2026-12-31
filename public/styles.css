@@ -303,11 +303,12 @@ button.ini.on { border-color: transparent; color: #fff; }
 .links a:active, .links button:active { background: var(--linea); }
 .links .ico { width: 22px; height: 22px; }
 
-/* v79: la riga apre la pagina del pezzo; a destra i task fatti e l'icona che fa partire la registrazione */
+/* la riga apre la pagina del pezzo; a destra l'icona che fa partire la registrazione */
 .brano {
   position: relative;
-  display: grid; grid-template-columns: 26px minmax(0, 1fr) auto 44px; gap: 0 10px; align-items: center;
+  display: grid; grid-template-columns: 26px minmax(0, 1fr) 44px; gap: 0 12px; align-items: center;
   padding: 13px 0; min-height: 64px;
+  border-bottom: 1px solid var(--linea);
   cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
 .num { font: 400 22px/1 var(--display); color: var(--inchiostro-3); text-align: left; font-variant-numeric: tabular-nums; }
@@ -324,12 +325,6 @@ button.ini.on { border-color: transparent; color: #fff; }
 .reg-btn:active { background: var(--linea); }
 .brano:active:not(:has(.reg-btn:active)) { background: var(--foglio-2); }
 .brano:focus-visible, .reg-btn:focus-visible { outline: 2px solid var(--accento); outline-offset: 2px; }
-/* il filetto sotto ogni pezzo è anche il suo avanzamento */
-.brano-linea { position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--linea); }
-.brano-linea i { position: absolute; left: 0; bottom: 0; height: 2px; width: 0; background: var(--accento); transition: width .4s ease; }
-.brano.pronta .brano-linea i { background: var(--verde); }
-.cnt { font-size: 13px; color: var(--inchiostro-2); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 30px; text-align: right; }
-.cnt.ok { color: var(--verde); font-weight: 500; }
 /* la playlist di Spotify chiude la scaletta */
 #view-scaletta > .pl-strip { margin-top: 18px; border-bottom: none; }
 .nostro-tag { font: 600 12px var(--ui); letter-spacing: .08em; text-transform: uppercase; color: var(--ambra); white-space: nowrap; padding: 0 2px; }
@@ -489,8 +484,10 @@ button.ini.parte.on { background: transparent; color: var(--inchiostro-3); borde
 /* ---------- Proposte: sulla riga titolo e voti, il resto toccando la riga ---------- */
 .prop { position: relative; border-bottom: 1px solid var(--linea); }
 .prop-riga { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 0 12px; align-items: center; padding: 15px 0; cursor: pointer; }
-/* la striscia ambra sta nella colonna del numero (vuota per le proposte da votare): sul bordo dello schermo non si vedeva */
-.prop.da-votare::before { content: ""; position: absolute; left: 2px; top: 16px; bottom: 16px; width: 3px; border-radius: 1px; background: var(--ambra-pieno); }
+/* da votare (v80): al suo posto in classifica, su fondo ambra a tutta larghezza */
+.prop.da-votare { margin: 0 -16px; padding: 0 16px; background: var(--ambra-tinta); }
+.prop.da-votare .num { color: var(--ambra); }
+.da-votare-et { font: 600 12px var(--ui); letter-spacing: .08em; text-transform: uppercase; color: var(--ambra); margin-top: 4px; }
 .prop .song-artist .ok { color: var(--verde); }
 .ncom { color: var(--inchiostro-3); }
 .prop-voti { display: flex; gap: 2px; }
@@ -502,7 +499,7 @@ button.ini.parte.on { background: transparent; color: var(--inchiostro-3); borde
   background: transparent; color: var(--inchiostro-3);
 }
 .voto svg { width: 18px; height: 18px; }
-.prop.da-votare .voto { border-color: var(--linea-forte); color: var(--inchiostro-2); }
+.prop.da-votare .voto { background: var(--foglio); border-color: var(--linea-forte); color: var(--inchiostro-2); }
 .prop.da-votare .prop-voti { gap: 6px; }
 .voto.on.up { background: var(--verde-tinta); border-color: transparent; color: var(--verde); }
 .voto.on.down { background: var(--rosso-tinta); border-color: transparent; color: var(--rosso); }
